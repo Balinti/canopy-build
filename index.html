@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Canopy Build - Free HTML5 Game</title>
+  <meta name="description" content="Play Canopy Build - Stack leaves and branches to form a canopy while the color palette shifts with the weather.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Canopy Build - Free HTML5 Game">
+  <meta property="og:description" content="Stack leaves and branches to form a canopy while the color palette shifts with the weather. Test your timing!">
+  <meta property="og:url" content="https://balinti.github.io/canopy-build/">
+  <meta property="og:image" content="https://balinti.github.io/canopy-build/preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Canopy Build - Free HTML5 Game">
+  <meta name="twitter:description" content="Stack leaves and branches to form a canopy while the color palette shifts with the weather.">
+  <meta name="twitter:image" content="https://balinti.github.io/canopy-build/preview.png">
+  <meta name="theme-color" content="#1a2e1a">
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4099346100621490" crossorigin="anonymous"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: #0d1f0d;
+      color: #c8e6c9;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    #site-header {
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+      padding: 6px 8px 2px;
+      font-size: 11px;
+      color: #4caf50;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    #game-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+    #game-container {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      aspect-ratio: 420 / 750;
+      max-height: 750px;
+      background: #0d1f0d;
+      border-radius: 12px;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: manipulation;
+    }
+    #site-footer {
+      width: 100%;
+      max-width: 420px;
+      padding: 8px 16px 4px;
+      font-size: 10px;
+      color: #557755;
+      text-align: center;
+    }
+    #seo-content {
+      width: 100%;
+      max-width: 420px;
+      padding: 16px;
+      color: #557755;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    #seo-content h1 { font-size: 16px; color: #4caf50; margin-bottom: 8px; }
+    #seo-content h2 { font-size: 13px; color: #66bb6a; margin: 12px 0 4px; }
+    #seo-content p, #seo-content li { margin-bottom: 4px; }
+    #seo-content ul { padding-left: 16px; }
+  </style>
+</head>
+<body>
+  <div id="site-header">🌿 canopy-build.io</div>
+  <div id="game-wrap">
+    <div id="game-container">
+      <canvas id="gameCanvas"></canvas>
+    </div>
+  </div>
+  <div id="site-footer">Free to play · No download · Works on mobile</div>
+  <div id="seo-content">
+    <h1>Canopy Build — Free Timing Game</h1>
+    <p>Tap at the right moment to drop leaf tiles onto the canopy ring. Chain perfect nests to grow your canopy and keep your stability high. Weather shifts between Sun, Rain, and Fog — each changes how the wind behaves and how much your score multiplies.</p>
+    <h2>How to Play</h2>
+    <ul>
+      <li>Watch the wind arrow sweep back and forth.</li>
+      <li>Tap / press Space to release the leaf tile.</li>
+      <li>Land it in a glowing slot for a <strong>Perfect Nest</strong> — combo grows!</li>
+      <li>Hit the rim but miss the slot for an <strong>Edge Land</strong> — stability drops a little.</li>
+      <li>Miss the canopy entirely — big stability hit. Stability reaching 0 ends the game.</li>
+      <li>Chain perfects in the same weather phase for bonus multipliers.</li>
+    </ul>
+    <h2>FAQ</h2>
+    <p><strong>Does it save my high score?</strong> Yes — your best score and best combo are saved locally in your browser.</p>
+    <p><strong>Can I share my score?</strong> Yes — use the Share button on the Game Over screen to challenge a friend.</p>
+    <p><strong>What does weather do?</strong> Sun adds a soft magnet toward slots (easier but lower multiplier). Rain adds extra wobble and a higher multiplier. Fog hides the wind arrow earlier but awards a bonus multiplier.</p>
+    <p><strong>Does it work on mobile?</strong> Yes — tap the screen to drop tiles. Fully playable on smartphones and tablets.</p>
+  </div>
+
+  <script>
+  (function() {
+    'use strict';
+
+    // === CANVAS SETUP ===
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const DPR = Math.min(window.devicePixelRatio || 1, 3);
+
+    let W = 420, H = 750; // logical size
+
+    function resizeCanvas() {
+      const container = canvas.parentElement;
+      const rect = container.getBoundingClientRect();
+      canvas.width = rect.width * DPR;
+      canvas.height = rect.height * DPR;
+      canvas.style.width = rect.width + 'px';
+      canvas.style.height = rect.height + 'px';
+      W = rect.width;
+      H = rect.height;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', () => { resizeCanvas(); });
+
+    // === CONSTANTS ===
+    const LS_BEST = 'canopy_best';
+    const LS_BEST_COMBO = 'canopy_best_combo';
+    const LS_LAST_CHALLENGE = 'canopy_last_challenge';
+
+    const STABILITY_MAX = 100;
+    const SLOT_COUNT = 3;
+    const WEATHER_PHASES = ['sun', 'rain', 'fog'];
+    const WEATHER_DURATION = 18; // levels per weather phase
+    const WEATHER_LABELS = { sun: '☀️ Sun', rain: '🌧️ Rain', fog: '🌫️ Fog' };
+    const WEATHER_MULT = { sun: 1.0, rain: 1.5, fog: 1.3 };
+
+    // === STATE ===
+    let state = 'start'; // 'start' | 'playing' | 'gameover'
+    let score = 0;
+    let bestScore = parseInt(localStorage.getItem(LS_BEST) || '0');
+    let bestCombo = parseInt(localStorage.getItem(LS_BEST_COMBO) || '0');
+    let combo = 0;
+    let stability = STABILITY_MAX;
+    let level = 1;
+    let frame = 0;
+    let t = 0; // time accumulator
+    let shakeFrames = 0, shakeMag = 0;
+
+    // URL challenge
+    const urlParams = new URLSearchParams(window.location.search);
+    const challengeScore = urlParams.get('challenge') ? parseInt(urlParams.get('challenge')) : 0;
+    if (challengeScore) localStorage.setItem(LS_LAST_CHALLENGE, challengeScore);
+    const displayChallenge = challengeScore || parseInt(localStorage.getItem(LS_LAST_CHALLENGE) || '0');
+
+    // === WEATHER ===
+    let weatherIndex = 0;
+    let weather = WEATHER_PHASES[0];
+
+    function getWeather() {
+      return WEATHER_PHASES[weatherIndex % WEATHER_PHASES.length];
+    }
+    function advanceWeather() {
+      weatherIndex++;
+      weather = getWeather();
+    }
+
+    // === WIND ===
+    let windAngle = 0; // -1 .. 1 normalized
+    let gustTimer = 0;
+    let gustStrength = 0;
+
+    function updateWind(dt) {
+      const speedBase = 0.7 + level * 0.06;
+      const freq = speedBase;
+      gustTimer -= dt;
+      if (gustTimer <= 0) {
+        gustTimer = 2.5 + Math.random() * 2;
+        gustStrength = (Math.random() - 0.5) * 0.4;
+      }
+      t += dt * freq;
+      windAngle = Math.sin(t * Math.PI) + gustStrength * 0.5;
+      windAngle = Math.max(-1, Math.min(1, windAngle));
+    }
+
+    // === CANOPY RING ===
+    let canopyRadius = 110;
+    let canopyGrowth = 0; // grows on perfect
+
+    const slotAngles = []; // angles of the 3 slots in radians
+    let slotArcSize = 0.32; // radians, shrinks with level
+
+    function initSlots() {
+      slotAngles.length = 0;
+      for (let i = 0; i < SLOT_COUNT; i++) {
+        slotAngles.push((Math.PI * 2 / SLOT_COUNT) * i - Math.PI / 2 + Math.PI / 6);
+      }
+    }
+    initSlots();
+
+    function getSlotArcSize() {
+      return Math.max(0.18, slotArcSize - level * 0.005);
+    }
+
+    // === TILE ===
+    let tile = null; // { x, y, vx, vy, w, h, hue, trail: [], falling }
+    let tileQueue = [];
+
+    function spawnTile() {
+      const cx = W / 2;
+      const hue = 80 + Math.random() * 60;
+      tile = {
+        x: cx,
+        y: 40,
+        vx: 0,
+        vy: 0,
+        w: 38,
+        h: 22,
+        hue,
+        trail: [],
+        falling: false,
+        rotation: (Math.random() - 0.5) * 0.3,
+      };
+    }
+
+    function releaseTile() {
+      if (!tile || tile.falling) return;
+      tile.falling = true;
+      // wind drift
+      const windDrift = windAngle;
+      if (weather === 'sun') {
+        // slight magnet toward nearest slot
+        const cx = W / 2;
+        const ringY = H / 2 + 60;
+        let nearestSlotX = cx;
+        let nearestDist = Infinity;
+        for (const ang of slotAngles) {
+          const sx = cx + Math.cos(ang) * canopyRadius;
+          if (Math.abs(sx - cx) < nearestDist) {
+            nearestDist = Math.abs(sx - cx);
+            nearestSlotX = sx;
+          }
+        }
+        const magnetPull = (nearestSlotX - cx) / W * 0.2;
+        tile.vx = windDrift * (40 + level * 4) + magnetPull * 30;
+      } else {
+        tile.vx = windDrift * (40 + level * 4);
+      }
+      tile.vy = 60 + level * 8;
+      if (weather === 'rain') {
+        tile.vx += (Math.random() - 0.5) * 15;
+        tile.vy += Math.random() * 20;
+      }
+    }
+
+    // === PARTICLES ===
+    const MAX_PARTICLES = 200;
+    const particles = [];
+
+    function spawnParticles(x, y, count, color, speed, life, type) {
+      for (let i = 0; i < count; i++) {
+        if (particles.length >= MAX_PARTICLES) break;
+        const angle = Math.random() * Math.PI * 2;
+        const s = speed * (0.5 + Math.random() * 0.8);
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * s,
+          vy: Math.sin(angle) * s,
+          life: life * (0.6 + Math.random() * 0.8),
+          maxLife: life,
+          color,
+          r: 2 + Math.random() * 4,
+          type: type || 'dot',
+        });
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 60 * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+    }
+
+    function drawParticles() {
+      for (const p of particles) {
+        const alpha = p.life / p.maxLife;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * alpha, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Rain streak particles
+    let rainStreaks = [];
+    function updateRain(dt) {
+      if (weather !== 'rain') { rainStreaks = []; return; }
+      if (Math.random() < dt * 30) {
+        rainStreaks.push({ x: Math.random() * W, y: 0, vy: 300 + Math.random() * 150 });
+      }
+      for (let i = rainStreaks.length - 1; i >= 0; i--) {
+        rainStreaks[i].y += rainStreaks[i].vy * dt;
+        if (rainStreaks[i].y > H) rainStreaks.splice(i, 1);
+      }
+    }
+    function drawRain() {
+      if (weather !== 'rain') return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(120,180,255,0.15)';
+      ctx.lineWidth = 1;
+      for (const s of rainStreaks) {
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x - 3, s.y + 12);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Fog overlay
+    let fogAlpha = 0;
+    function updateFog(dt) {
+      const target = weather === 'fog' ? 0.35 : 0;
+      fogAlpha += (target - fogAlpha) * dt * 2;
+    }
+    function drawFog() {
+      if (fogAlpha < 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = fogAlpha;
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#aaccaa');
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
+    // === CANOPY ===
+    let canopyLeaves = []; // { x, y, r, hue, a }
+    let nestSlotGlow = [0, 0, 0]; // glow per slot (0..1)
+    let wobble = 0; // 0..1 wobble intensity
+
+    function addCanopyLeaf(x, y, hue) {
+      canopyLeaves.push({ x, y, r: 8 + Math.random() * 6, hue, a: 1 });
+    }
+
+    function drawCanopy() {
+      const cx = W / 2;
+      const cy = H / 2 + 60;
+
+      // Trunk
+      ctx.save();
+      ctx.strokeStyle = '#5d4037';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + canopyRadius + 10);
+      ctx.lineTo(cx, cy + canopyRadius + 60);
+      ctx.stroke();
+      ctx.restore();
+
+      // Ring
+      ctx.save();
+      const wobbleOffset = Math.sin(frame * 0.15) * wobble * 5;
+      ctx.strokeStyle = `rgba(139,90,43,0.6)`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(cx, cy + wobbleOffset, canopyRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Leaves on canopy
+      for (const leaf of canopyLeaves) {
+        ctx.save();
+        ctx.globalAlpha = leaf.a;
+        ctx.fillStyle = `hsl(${leaf.hue},60%,45%)`;
+        ctx.beginPath();
+        ctx.ellipse(leaf.x, leaf.y + wobbleOffset, leaf.r, leaf.r * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Slot arcs
+      const arc = getSlotArcSize();
+      for (let i = 0; i < SLOT_COUNT; i++) {
+        const ang = slotAngles[i];
+        const glow = nestSlotGlow[i];
+        ctx.save();
+        ctx.strokeStyle = `hsla(120,80%,60%,${0.35 + glow * 0.65})`;
+        ctx.lineWidth = glow > 0.1 ? 4 : 2;
+        ctx.shadowColor = '#4caf50';
+        ctx.shadowBlur = glow * 12;
+        ctx.beginPath();
+        ctx.arc(cx, cy + wobbleOffset, canopyRadius, ang - arc / 2, ang + arc / 2);
+        ctx.stroke();
+        ctx.restore();
+        nestSlotGlow[i] = Math.max(0, nestSlotGlow[i] - 0.03);
+      }
+    }
+
+    // === WIND INDICATOR ===
+    function drawWindArrow() {
+      const cx = W / 2;
+      const y = 90;
+      const maxLen = 70;
+      const arrowLen = Math.abs(windAngle) * maxLen;
+      const dir = windAngle >= 0 ? 1 : -1;
+
+      // Fog: fade arrow earlier
+      let alpha = 1;
+      if (weather === 'fog') {
+        alpha = 0.3 + (1 - Math.abs(windAngle)) * 0.4;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#81c784';
+      ctx.fillStyle = '#81c784';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+
+      // Base line
+      ctx.beginPath();
+      ctx.moveTo(cx, y);
+      ctx.lineTo(cx + dir * arrowLen, y);
+      ctx.stroke();
+
+      // Arrowhead
+      const tipX = cx + dir * arrowLen;
+      ctx.beginPath();
+      ctx.moveTo(tipX, y);
+      ctx.lineTo(tipX - dir * 10, y - 6);
+      ctx.lineTo(tipX - dir * 10, y + 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Label
+      ctx.globalAlpha = alpha * 0.7;
+      ctx.fillStyle = '#a5d6a7';
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('wind', cx, y + 18);
+      ctx.restore();
+    }
+
+    // === TILE DRAWING ===
+    function drawTile() {
+      if (!tile) return;
+      const { x, y, w, h, hue, trail, rotation } = tile;
+
+      // Trail (afterimages)
+      for (let i = 0; i < trail.length; i++) {
+        const tp = trail[i];
+        const alpha = (i / trail.length) * 0.3;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(tp.x, tp.y);
+        ctx.rotate(tp.r);
+        ctx.fillStyle = `hsl(${hue},55%,45%)`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Main tile
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.fillStyle = `hsl(${hue},65%,50%)`;
+      ctx.strokeStyle = `hsl(${hue},50%,35%)`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Leaf vein
+      ctx.strokeStyle = `hsla(${hue},40%,30%,0.5)`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + 4, 0);
+      ctx.lineTo(w / 2 - 4, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // === HUD ===
+    function drawHUD() {
+      const pad = 12;
+      ctx.save();
+
+      // Score
+      ctx.fillStyle = '#e8f5e9';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(score, W / 2, pad + 28);
+
+      // Best
+      ctx.fillStyle = '#81c784';
+      ctx.font = '12px sans-serif';
+      ctx.fillText('Best: ' + bestScore, W / 2, pad + 46);
+
+      // Challenge
+      if (displayChallenge) {
+        ctx.fillStyle = '#ffb74d';
+        ctx.font = '11px sans-serif';
+        ctx.fillText('Challenge: Beat ' + displayChallenge, W / 2, pad + 62);
+      }
+
+      // Level + weather (left)
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#a5d6a7';
+      ctx.font = '12px sans-serif';
+      ctx.fillText('Lv ' + level, pad, pad + 18);
+      ctx.fillText(WEATHER_LABELS[weather], pad, pad + 34);
+
+      // Combo (right)
+      ctx.textAlign = 'right';
+      ctx.fillStyle = combo >= 3 ? '#ffeb3b' : '#a5d6a7';
+      ctx.font = combo >= 3 ? 'bold 14px sans-serif' : '12px sans-serif';
+      ctx.fillText(combo >= 2 ? 'x' + combo + ' combo' : '', W - pad, pad + 18);
+
+      // Stability bar
+      const barW = W - pad * 4;
+      const barH = 6;
+      const barX = pad * 2;
+      const barY = H - 20;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(barX, barY, barW, barH);
+      const pct = stability / STABILITY_MAX;
+      const barColor = pct > 0.6 ? '#4caf50' : pct > 0.3 ? '#ffb300' : '#f44336';
+      ctx.fillStyle = barColor;
+      ctx.fillRect(barX, barY, barW * pct, barH);
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(barX, barY, barW, barH);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#a5d6a7';
+      ctx.font = '10px sans-serif';
+      ctx.fillText('Stability', barX, barY - 4);
+
+      ctx.restore();
+    }
+
+    // === SCREEN OVERLAY ===
+    function drawOverlay(title, sub1, sub2, sub3) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,20,0,0.78)';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#c8e6c9';
+      ctx.font = 'bold 38px sans-serif';
+      ctx.fillText(title, W / 2, H / 2 - 60);
+
+      if (sub1) {
+        ctx.font = '18px sans-serif';
+        ctx.fillStyle = '#a5d6a7';
+        ctx.fillText(sub1, W / 2, H / 2 - 20);
+      }
+      if (sub2) {
+        ctx.font = '15px sans-serif';
+        ctx.fillStyle = '#81c784';
+        ctx.fillText(sub2, W / 2, H / 2 + 10);
+      }
+      if (sub3) {
+        ctx.font = '13px sans-serif';
+        ctx.fillStyle = '#66bb6a';
+        ctx.fillText(sub3, W / 2, H / 2 + 34);
+      }
+
+      ctx.font = '15px sans-serif';
+      ctx.fillStyle = '#4caf50';
+      ctx.fillText('Tap to ' + (state === 'start' ? 'Start' : 'Retry'), W / 2, H / 2 + 70);
+
+      ctx.restore();
+    }
+
+    // === GAMEOVER BUTTONS (DOM overlay) ===
+    let shareBtn = null, challengeBtn = null;
+
+    function showShareButtons() {
+      removeShareButtons();
+      const container = document.getElementById('game-container');
+
+      shareBtn = document.createElement('button');
+      shareBtn.textContent = '📤 Share Score';
+      shareBtn.style.cssText = 'position:absolute;bottom:80px;left:50%;transform:translateX(-50%);padding:10px 24px;background:#2e7d32;color:#fff;border:none;border-radius:20px;font-size:14px;cursor:pointer;z-index:10;';
+      shareBtn.addEventListener('click', (e) => { e.stopPropagation(); doShare(); });
+      container.appendChild(shareBtn);
+
+      challengeBtn = document.createElement('button');
+      challengeBtn.textContent = '🌿 Challenge Friend';
+      challengeBtn.style.cssText = 'position:absolute;bottom:44px;left:50%;transform:translateX(-50%);padding:8px 20px;background:#1b5e20;color:#a5d6a7;border:1px solid #4caf50;border-radius:20px;font-size:13px;cursor:pointer;z-index:10;';
+      challengeBtn.addEventListener('click', (e) => { e.stopPropagation(); doChallenge(); });
+      container.appendChild(challengeBtn);
+    }
+
+    function removeShareButtons() {
+      if (shareBtn) { shareBtn.remove(); shareBtn = null; }
+      if (challengeBtn) { challengeBtn.remove(); challengeBtn = null; }
+    }
+
+    function doShare() {
+      const text = `I scored ${score} in Canopy Build! 🌿 Can you beat me?`;
+      const url = location.href.split('?')[0];
+      if (navigator.share) {
+        navigator.share({ title: 'Canopy Build', text, url }).catch(() => {});
+      } else {
+        navigator.clipboard.writeText(text + ' ' + url).then(() => {
+          shareBtn.textContent = '✅ Copied!';
+          setTimeout(() => { if (shareBtn) shareBtn.textContent = '📤 Share Score'; }, 2000);
+        }).catch(() => {});
+      }
+    }
+
+    function doChallenge() {
+      const url = location.href.split('?')[0] + '?challenge=' + score;
+      navigator.clipboard.writeText(url).then(() => {
+        challengeBtn.textContent = '✅ Link copied!';
+        setTimeout(() => { if (challengeBtn) challengeBtn.textContent = '🌿 Challenge Friend'; }, 2000);
+      }).catch(() => {});
+    }
+
+    // === GAME LOGIC ===
+    function startGame() {
+      state = 'playing';
+      score = 0;
+      combo = 0;
+      stability = STABILITY_MAX;
+      level = 1;
+      frame = 0;
+      t = 0;
+      weatherIndex = 0;
+      weather = getWeather();
+      wobble = 0;
+      canopyRadius = 110;
+      canopyGrowth = 0;
+      canopyLeaves = [];
+      particles.length = 0;
+      rainStreaks.length = 0;
+      slotArcSize = 0.32;
+      gustTimer = 2;
+      gustStrength = 0;
+      nestSlotGlow.fill(0);
+      initSlots();
+      tile = null;
+      spawnTile();
+      removeShareButtons();
+    }
+
+    function checkLanding() {
+      if (!tile) return;
+      const cx = W / 2;
+      const cy = H / 2 + 60;
+      const dx = tile.x - cx;
+      const dy = tile.y - cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      const hitRim = Math.abs(dist - canopyRadius) < 22;
+      const tileAngle = Math.atan2(dy, dx);
+
+      let slotHit = -1;
+      const arc = getSlotArcSize();
+      for (let i = 0; i < SLOT_COUNT; i++) {
+        let diff = tileAngle - slotAngles[i];
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) < arc / 2) { slotHit = i; break; }
+      }
+
+      if (hitRim && slotHit >= 0) {
+        // Perfect Nest
+        perfectNest(slotHit, cx, cy);
+      } else if (hitRim) {
+        // Edge Land
+        edgeLand(cx, cy, tileAngle);
+      } else if (dist > canopyRadius + 25 || tile.y > H + 20) {
+        // Miss
+        missTile();
+      } else {
+        return; // still flying
+      }
+      tile = null;
+      spawnTile();
+    }
+
+    function perfectNest(slotIdx, cx, cy) {
+      combo++;
+      if (combo > bestCombo) { bestCombo = combo; localStorage.setItem(LS_BEST_COMBO, bestCombo); }
+      const mult = WEATHER_MULT[weather];
+      const points = Math.round((10 + combo * 5) * mult);
+      score += points;
+      stability = Math.min(STABILITY_MAX, stability + 8);
+      wobble = Math.max(0, wobble - 0.1);
+      nestSlotGlow[slotIdx] = 1;
+      canopyRadius = Math.min(150, canopyRadius + 2);
+
+      // Add leaf to canopy visual
+      const ang = slotAngles[slotIdx];
+      addCanopyLeaf(cx + Math.cos(ang) * canopyRadius, (H / 2 + 60) + Math.sin(ang) * canopyRadius, tile ? tile.hue : 100);
+
+      // Particle burst
+      spawnParticles(cx, H / 2 + 60, 18, `hsl(${tile ? tile.hue : 100},80%,60%)`, 120, 0.8);
+
+      // Shake tiny
+      shakeFrames = 4; shakeMag = 2;
+
+      // Check weather change
+      checkLevelUp();
+    }
+
+    function edgeLand(cx, cy, angle) {
+      combo = 0;
+      stability -= 15 + level * 0.5;
+      wobble = Math.min(1, wobble + 0.25);
+      spawnParticles(cx + Math.cos(angle) * canopyRadius, cy + Math.sin(angle) * canopyRadius, 6, '#ff8a65', 60, 0.5);
+      shakeFrames = 8; shakeMag = 5;
+      checkLevelUp();
+    }
+
+    function missTile() {
+      combo = 0;
+      stability -= 25 + level * 1;
+      wobble = Math.min(1, wobble + 0.4);
+      spawnParticles(tile.x, tile.y, 8, '#ef5350', 80, 0.6);
+      shakeFrames = 12; shakeMag = 8;
+      if (stability <= 0) {
+        stability = 0;
+        endGame();
+        return;
+      }
+      checkLevelUp();
+    }
+
+    function checkLevelUp() {
+      const newLevel = Math.floor(score / 80) + 1;
+      if (newLevel > level) {
+        level = newLevel;
+        // Weather advances every WEATHER_DURATION levels
+        const wIdx = Math.floor((level - 1) / WEATHER_DURATION);
+        if (wIdx !== weatherIndex) {
+          weatherIndex = wIdx;
+          weather = getWeather();
+        }
+        spawnParticles(W / 2, H / 2, 10, '#fff176', 100, 0.7);
+      }
+    }
+
+    function endGame() {
+      state = 'gameover';
+      if (score > bestScore) { bestScore = score; localStorage.setItem(LS_BEST, bestScore); }
+      shakeFrames = 25; shakeMag = 14;
+      showShareButtons();
+    }
+
+    // === MAIN LOOP ===
+    let lastTime = 0;
+    function loop(ts) {
+      const dt = Math.min((ts - lastTime) / 1000, 0.05);
+      lastTime = ts;
+      frame++;
+
+      // Screen shake transform
+      let sx = 0, sy = 0;
+      if (shakeFrames > 0) {
+        sx = (Math.random() - 0.5) * shakeMag * 2;
+        sy = (Math.random() - 0.5) * shakeMag * 2;
+        shakeFrames--;
+        if (shakeFrames === 0) shakeMag = 0;
+      }
+
+      ctx.save();
+      ctx.setTransform(DPR, 0, 0, DPR, sx * DPR, sy * DPR);
+
+      // Background
+      const bgHue = weather === 'sun' ? 120 : weather === 'rain' ? 200 : 160;
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, `hsl(${bgHue},25%,8%)`);
+      bgGrad.addColorStop(1, `hsl(${bgHue},20%,5%)`);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Sun glow
+      if (weather === 'sun') {
+        ctx.save();
+        ctx.globalAlpha = 0.07 + Math.sin(frame * 0.04) * 0.02;
+        const sunGrad = ctx.createRadialGradient(W / 2, H / 4, 0, W / 2, H / 4, 200);
+        sunGrad.addColorStop(0, '#ffeb3b');
+        sunGrad.addColorStop(1, 'transparent');
+        ctx.fillStyle = sunGrad;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
+
+      if (state === 'playing') {
+        updateWind(dt);
+        updateParticles(dt);
+        updateRain(dt);
+        updateFog(dt);
+
+        // Update tile
+        if (tile) {
+          if (tile.falling) {
+            tile.trail.push({ x: tile.x, y: tile.y, r: tile.rotation });
+            if (tile.trail.length > 6) tile.trail.shift();
+            tile.x += tile.vx * dt;
+            tile.y += tile.vy * dt;
+            tile.vy += 180 * dt; // gravity
+            tile.vx += windAngle * 20 * dt; // wind effect while falling
+            tile.rotation += (tile.vx > 0 ? 0.02 : -0.02);
+            checkLanding();
+          }
+        }
+
+        // Wobble decay
+        wobble = Math.max(0, wobble - dt * 0.15);
+      }
+
+      // Draw
+      drawFog();
+      drawRain();
+      drawCanopy();
+      if (state === 'playing' || state === 'gameover') drawWindArrow();
+      drawTile();
+      drawParticles();
+
+      if (state === 'playing') drawHUD();
+
+      if (state === 'start') {
+        drawOverlay(
+          'Canopy Build',
+          'Tap when wind aligns to nest the leaf',
+          displayChallenge ? 'Challenge: Beat ' + displayChallenge : 'Grow your canopy!',
+          'Best: ' + bestScore
+        );
+      }
+
+      if (state === 'gameover') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,15,0,0.80)';
+        ctx.fillRect(0, 0, W, H);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ef5350';
+        ctx.font = 'bold 36px sans-serif';
+        ctx.fillText('Game Over', W / 2, H / 2 - 80);
+        ctx.fillStyle = '#e8f5e9';
+        ctx.font = 'bold 48px sans-serif';
+        ctx.fillText(score, W / 2, H / 2 - 30);
+        ctx.fillStyle = '#81c784';
+        ctx.font = '16px sans-serif';
+        ctx.fillText('Best: ' + bestScore + '  |  Combo: ' + bestCombo + 'x', W / 2, H / 2 + 5);
+        if (displayChallenge) {
+          const beat = score > displayChallenge;
+          ctx.fillStyle = beat ? '#ffeb3b' : '#ff8a65';
+          ctx.font = '14px sans-serif';
+          ctx.fillText(beat ? '🏆 Challenge beaten!' : 'Challenge: ' + displayChallenge + ' (keep trying!)', W / 2, H / 2 + 28);
+        }
+        ctx.fillStyle = '#4caf50';
+        ctx.font = '15px sans-serif';
+        ctx.fillText('Tap anywhere to Retry', W / 2, H / 2 + 130);
+        ctx.restore();
+      }
+
+      ctx.restore(); // end shake transform
+      requestAnimationFrame(loop);
+    }
+
+    // === INPUT ===
+    function handleTap() {
+      if (state === 'start') { startGame(); return; }
+      if (state === 'gameover') { removeShareButtons(); startGame(); return; }
+      if (state === 'playing') { releaseTile(); }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      handleTap();
+    }, { passive: false });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        handleTap();
+      }
+    });
+
+    // === INIT ===
+    spawnTile();
+    requestAnimationFrame((ts) => { lastTime = ts; requestAnimationFrame(loop); });
+
+  })();
+  </script>
+</body>
+</html>
